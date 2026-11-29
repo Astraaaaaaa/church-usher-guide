@@ -241,6 +241,7 @@ async function runSunday(subs) {
     for (const sub of dueSubs) (await pushTo(sub, payload, `${name} → ${summary}`)) ? sent++ : failed++;
   }
   console.log(`主日提醒完成：送出 ${sent}，略過 ${skipped}，失敗 ${failed}`);
+  return { sent, failed };
 
   // ── 週日當天：「服事當天也提醒我」（第一堂 08:00、第二堂 10:00）──
   if (weekday === 0) {
@@ -356,8 +357,14 @@ async function main() {
   const subs = await (await fetch(`${GAS_URL}?action=subscriptions`)).json();
   console.log(`🔔 訂閱人數：${subs.length}`);
 
-  if (RUN_SUNDAY) await runSunday(subs);
+  let totalFailed = 0;
+  if (RUN_SUNDAY) { const r = await runSunday(subs); if (r) totalFailed += r.failed; }
   if (RUN_PRAYER) await runPrayer(subs);
+
+  if (totalFailed > 0) {
+    console.error(`\n❌ 有 ${totalFailed} 筆推播失敗，workflow 標記失敗以觸發 GitHub 通知信`);
+    process.exit(1);
+  }
 }
 
 main().catch(err => {

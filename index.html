@@ -443,6 +443,10 @@
 <!-- ── 訂閱服事提醒 Modal ── -->
 <div id="subscribe-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:1001;padding:20px 16px;align-items:center;justify-content:center;" onclick="if(event.target===this)closeSubscribeModal()">
   <div style="background:#fff;border-radius:16px;max-width:360px;width:100%;padding:24px 20px;position:relative;box-shadow:0 20px 60px rgba(0,0,0,0.4);">
+    <div id="subscribe-loading-overlay" style="display:none;position:absolute;inset:0;background:rgba(255,255,255,0.9);border-radius:16px;z-index:10;align-items:center;justify-content:center;flex-direction:column;gap:10px;">
+      <div style="width:28px;height:28px;border:3px solid #D4E3EF;border-top-color:#1A3A5C;border-radius:50%;animation:rSpin .7s linear infinite;"></div>
+      <div style="font-size:13px;color:#3D546B;">載入中…</div>
+    </div>
     <button onclick="closeSubscribeModal()" style="position:absolute;top:10px;right:12px;background:rgba(0,0,0,0.15);border:none;width:26px;height:26px;border-radius:50%;font-size:14px;cursor:pointer;line-height:1;">×</button>
     <div style="text-align:center;margin-bottom:18px;">
       <div style="font-size:32px;margin-bottom:6px;">🔔</div>
@@ -540,6 +544,23 @@
 </nav>
 
 <main class="main">
+
+<!-- ── 重新訂閱橫幅（2026/11/30–2026/12/31）── -->
+<div id="resubscribe-banner" style="margin:12px 16px 0;background:#FFF8E1;border:1px solid #FFD54F;border-radius:12px;padding:14px 18px;display:flex;align-items:flex-start;gap:14px;">
+  <span style="font-size:22px;flex-shrink:0;margin-top:2px;">🔔</span>
+  <div style="flex:1;min-width:0;">
+    <p style="margin:0;font-size:14px;font-weight:600;color:#7A5610;">推播通知有更新，麻煩大家重新訂閱一次</p>
+    <p style="margin:4px 0 12px;font-size:13px;color:#9A6C10;">之前設定的通知可能收不到了，重新訂閱只要一分鐘，確保服事提醒準時到！</p>
+    <button onclick="document.getElementById('resubscribe-banner').style.display='none';openSubscribeModal();" style="background:#FFB300;color:#4A3200;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;border:none;cursor:pointer;font-family:inherit;">前往訂閱</button>
+  </div>
+  <button onclick="document.getElementById('resubscribe-banner').style.display='none'" style="background:none;border:none;cursor:pointer;padding:4px;color:#9A6C10;flex-shrink:0;font-size:20px;line-height:1;" aria-label="關閉">×</button>
+</div>
+<script>
+(function(){
+  var now = new Date(), end = new Date('2027-01-01');
+  if (now >= end) document.getElementById('resubscribe-banner').style.display = 'none';
+})();
+</script>
 
 <!-- ── 事奉原則 ── -->
 <section class="section" id="principles">
@@ -1808,13 +1829,18 @@ window.openSubscribeModal = async function() {
   btn.textContent = '確認訂閱'; btn.style.background = '#1A3A5C'; btn.style.opacity = '1'; btn.disabled = false;
   document.getElementById('subscribe-status').textContent = '';
   _nameList = [];
+  const overlay = document.getElementById('subscribe-loading-overlay');
+  overlay.style.display = 'flex';
   try {
     const res = await fetch('/.netlify/functions/subscribe?action=names');
     const data = await res.json();
     _nameList = data.names || [];
     if (_nameList.length === 0) throw new Error('empty');
+    overlay.style.display = 'none';
+    document.getElementById('subscribe-name-input').focus();
     renderNameList('');
   } catch(e) {
+    overlay.style.display = 'none';
     document.getElementById('name-dropdown').innerHTML = '<div style="padding:10px 12px;font-size:13px;color:#e57373;">載入失敗，請重試</div>';
     return;
   }
@@ -1926,10 +1952,25 @@ window.doSubscribe = async function() {
     }
 
     const reg = await navigator.serviceWorker.ready;
-    const sub = await reg.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
-    });
+    let sub;
+    try {
+      sub = await reg.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+      });
+    } catch (e) {
+      // 只有 key 不符時才自動清除舊訂閱再重試
+      if (e.message && e.message.toLowerCase().includes('applicationserverkey')) {
+        const oldSub = await reg.pushManager.getSubscription();
+        if (oldSub) await oldSub.unsubscribe();
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY),
+        });
+      } else {
+        throw e;
+      }
+    }
 
     statusEl.textContent = '儲存訂閱中…';
     const notifyDays = document.getElementById('subscribe-days').value;
