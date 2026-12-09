@@ -10,6 +10,7 @@
 			"latitude": 24,
 			"longitude": 121
 		},
-		"timestamp": 1795990411180
-	}
+		"timestamp": 1796828318548
+	},
+	"dbConnectionString": "postgres://postgres@localhost:62722/postgres"
 }
