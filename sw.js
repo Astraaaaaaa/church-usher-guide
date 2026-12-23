@@ -1,4 +1,4 @@
-const CACHE = 'usher-v2.1.0';
+const CACHE = 'usher-v2.2.0';
 const PRECACHE = ['/', '/index.html', '/icon-192.png', '/celebration-poster.png', '/celebration-plan.png', '/celebration-map.png'];
 
 self.addEventListener('install', e => {
@@ -34,6 +34,28 @@ self.addEventListener('notificationclick', e => {
 self.addEventListener('fetch', e => {
   // Netlify functions 不快取
   if (e.request.url.includes('/.netlify/') || e.request.url.includes('script.google.com')) return;
+
+  // 網頁本體：網路優先（讓更新第一次開就看得到）；斷線或 3 秒沒回應就用快取
+  if (e.request.mode === 'navigate') {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const netP = fetch(e.request).then(res => {
+        if (res.ok) cache.put(e.request, res.clone());
+        return res;
+      });
+      netP.catch(() => {});
+      const timeout = new Promise(r => setTimeout(() => r(null), 3000));
+      try {
+        const res = await Promise.race([netP, timeout]);
+        if (res) return res;
+      } catch (_) {}
+      const cached = (await caches.match(e.request)) || (await caches.match('/index.html')) || (await caches.match('/'));
+      return cached || netP;
+    })());
+    return;
+  }
+
+  // 其他檔案（圖片、圖示）：快取優先、背景更新
   e.respondWith(
     caches.match(e.request).then(cached => {
       const net = fetch(e.request).then(res => {
