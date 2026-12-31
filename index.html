@@ -880,7 +880,12 @@ function toggleBlock(id) {
 }
 
 // ── Roster ──────────────────────────────────────────────────────────────────
-const R_YEAR = 2026;
+// 自動判斷年度（= Google Sheet 分頁名稱）：12 月最後一個主日過後，就切到下一年
+const R_YEAR = (() => {
+  const now = new Date(), y = now.getFullYear();
+  const today = new Date(y, now.getMonth(), now.getDate());
+  return today > lastSundayOfMonth(y, 12) ? y + 1 : y;
+})();
 const R_MONTH_COORD_NUM = {
   '一月':1,'二月':2,'三月':3,'四月':4,'五月':5,'六月':6,
   '七月':7,'八月':8,'九月':9,'十月':10,'十一月':11,'十二月':12
@@ -1164,7 +1169,7 @@ function gasLoad(tab) {
   });
 }
 
-const R_CACHE_KEY = 'roster_cache_2026';
+const R_CACHE_KEY = `roster_cache_${R_YEAR}`;
 const R_CACHE_TTL = 5 * 60 * 1000; // 5 分鐘
 
 async function rLoadData(forceRefresh = false) {
@@ -1177,7 +1182,7 @@ async function rLoadData(forceRefresh = false) {
     } catch(e) {}
   }
   const bust = forceRefresh ? Math.floor(Date.now() / 60000) : '';
-  const url = bust ? `/.netlify/functions/sheet?tab=2026&_=${bust}` : '/.netlify/functions/sheet?tab=2026';
+  const url = `/.netlify/functions/sheet?tab=${R_YEAR}${bust ? `&_=${bust}` : ''}`;
   const res = await fetch(url);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
